@@ -1,0 +1,24 @@
+{
+  "template_text": "Explain {{ concept }} clearly and concisely.",
+  "system_prompt": "You are a helpful AI engineering assistant.",
+  "baseline_pass_rate": 1.0,
+  "test_cases": [
+    {
+      "name": "rag_concept",
+      "variables": { "concept": "RAGAS faithfulness" },
+      "assertions": [
+        { "type": "contains_all", "value": ["RAGAS", "faithfulness"] },
+        { "type": "not_contains", "value": ["error", "traceback"] },
+        { "type": "min_length", "value": 10 }
+      ]
+    },
+    {
+      "name": "qdrant_concept",
+      "variables": { "concept": "Qdrant vector search" },
+      "assertions": [
+        { "type": "contains_all", "value": ["Qdrant"] },
+        { "type": "max_length", "value": 1000 }
+      ]
+    }
+  ]
+}

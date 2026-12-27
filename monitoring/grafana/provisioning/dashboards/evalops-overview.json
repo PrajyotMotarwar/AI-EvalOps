@@ -1,0 +1,22 @@
+{
+  "title": "AI EvalOps — System & API Overview",
+  "uid": "evalops-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP Requests / sec",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [{ "expr": "rate(evalops_http_requests_total[1m])", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "title": "API Request Latency (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [{ "expr": "histogram_quantile(0.95, rate(evalops_http_request_duration_seconds_bucket[5m]))", "refId": "A" }]
+    }
+  ]
+}

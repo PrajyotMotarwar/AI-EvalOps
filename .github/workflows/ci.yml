@@ -1,0 +1,52 @@
+name: AI EvalOps CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check apps/backend packages workers tests
+      - name: Pytest suite
+        run: pytest tests/unit tests/integration tests/evaluation -v
+      - name: Prompt regression & quality gate check
+        run: |
+          PYTHONPATH="apps/backend:packages/evaluation_engine/src:packages/model_gateway/src:packages/prompt_testing/src" \
+          python scripts/ci_eval.py --suite datasets/fixtures/ci_prompt_suite.json --min-pass-rate 0.8 --output ci_eval_report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-eval-report
+          path: ci_eval_report.json
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: apps/frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
