@@ -292,7 +292,7 @@ async def auto_session(db: AsyncSession = Depends(get_db)) -> TokenResponse:
             full_name="EvalOps Operator",
             password_hash=None,
             is_active=True,
-            last_login_at=datetime.now(timezone.utc),
+            last_login_at=datetime.now(UTC),
         )
         db.add(user)
         await db.flush()
