@@ -277,3 +277,76 @@ async def oauth_providers() -> dict[str, bool]:
         "google": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
         "github": bool(settings.GITHUB_CLIENT_ID and settings.GITHUB_CLIENT_SECRET),
     }
+
+
+@router.post("/auto-session", response_model=TokenResponse)
+async def auto_session(db: AsyncSession = Depends(get_db)) -> TokenResponse:
+    """Return a session for the default local workspace operator without requiring login."""
+    res = await db.execute(select(User).where(User.is_active).order_by(User.created_at.asc()).limit(1))
+    user = res.scalar_one_or_none()
+    workspace_id: str | None = None
+
+    if user is None:
+        user = User(
+            email="operator@evalops.local",
+            full_name="EvalOps Operator",
+            password_hash=None,
+            is_active=True,
+            last_login_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+        await db.flush()
+
+        workspace = Workspace(
+            name="AI EvalOps Workspace",
+            slug=_slugify("ai-evalops"),
+            description="Default local workspace",
+            owner_id=user.id,
+        )
+        db.add(workspace)
+        await db.flush()
+        workspace_id = workspace.id
+
+        db.add(WorkspaceMember(workspace_id=workspace.id, user_id=user.id, role="owner"))
+        db.add(
+            Project(
+                workspace_id=workspace.id,
+                name="Default Project",
+                slug=_slugify("default-project"),
+                description="Starter AI evaluation project",
+                environment="development",
+                created_by=user.id,
+            )
+        )
+        db.add(UserSettings(user_id=user.id, theme="dark", default_workspace_id=workspace.id))
+    else:
+        s_res = await db.execute(select(UserSettings).where(UserSettings.user_id == user.id))
+        us = s_res.scalar_one_or_none()
+        if us and us.default_workspace_id:
+            workspace_id = us.default_workspace_id
+        else:
+            m_res = await db.execute(
+                select(WorkspaceMember.workspace_id).where(WorkspaceMember.user_id == user.id).limit(1)
+            )
+            workspace_id = m_res.scalar_one_or_none()
+
+    access_token = create_access_token(user.id)
+    refresh_raw, refresh_exp = create_refresh_token(user.id)
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(refresh_raw),
+            expires_at=refresh_exp,
+        )
+    )
+    await db.commit()
+    await db.refresh(user)
+
+    settings = get_settings()
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_raw,
+        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        user=UserResponse.model_validate(user),
+        default_workspace_id=workspace_id,
+    )

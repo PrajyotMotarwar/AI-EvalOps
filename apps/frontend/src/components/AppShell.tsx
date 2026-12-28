@@ -18,7 +18,6 @@ import {
   FlaskConical,
   GitBranch,
   LayoutDashboard,
-  LogOut,
   Moon,
   Scale,
   Search,
@@ -88,10 +87,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     workspaceId,
     projectId,
     theme,
+    setAuth,
     setWorkspaceId,
     setProjectId,
     toggleTheme,
-    logout,
   } = useAuthStore();
 
   const [collapsed, setCollapsed] = useState(false);
@@ -104,10 +103,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (hydrated && !accessToken && pathname !== "/login") {
-      router.push("/login");
+    if (hydrated && !accessToken) {
+      apiFetch<{
+        access_token: string;
+        refresh_token: string;
+        default_workspace_id: string | null;
+        user: { id: string; email: string; full_name: string };
+      }>("/auth/auto-session", { method: "POST" })
+        .then((res) => {
+          setAuth({
+            user: res.user,
+            accessToken: res.access_token,
+            refreshToken: res.refresh_token,
+            workspaceId: res.default_workspace_id,
+          });
+        })
+        .catch(() => {
+          // Will retry if backend is still starting
+        });
     }
-  }, [hydrated, accessToken, pathname, router]);
+  }, [hydrated, accessToken, setAuth]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -229,21 +244,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="border-t border-border p-3">
           {!collapsed && user && (
-            <div className="mb-2 truncate text-xs text-muted">
+            <div className="truncate text-xs text-muted">
               <div className="font-medium text-foreground">{user.full_name}</div>
               <div className="truncate">{user.email}</div>
             </div>
           )}
-          <button
-            onClick={() => {
-              logout();
-              router.push("/login");
-            }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted hover:bg-background hover:text-foreground"
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>Sign out</span>}
-          </button>
         </div>
       </aside>
 

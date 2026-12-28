@@ -29,6 +29,46 @@ export async function apiFetch<T>(
     headers: mergedHeaders,
   });
 
+  if (res.status === 401 && path !== "/auth/auto-session" && typeof window !== "undefined") {
+    try {
+      const { useAuthStore } = await import("@/store/auth-store");
+      const sessionRes = await fetch(`${API_BASE}/auth/auto-session`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (sessionRes.ok) {
+        const sessionData = (await sessionRes.json()) as {
+          access_token: string;
+          refresh_token: string;
+          default_workspace_id: string | null;
+          user: { id: string; email: string; full_name: string };
+        };
+        useAuthStore.getState().setAuth({
+          user: sessionData.user,
+          accessToken: sessionData.access_token,
+          refreshToken: sessionData.refresh_token,
+          workspaceId: sessionData.default_workspace_id,
+        });
+        if (sessionData.default_workspace_id) {
+          useAuthStore.getState().setWorkspaceId(sessionData.default_workspace_id);
+        }
+        mergedHeaders["Authorization"] = `Bearer ${sessionData.access_token}`;
+        const retryRes = await fetch(`${API_BASE}${path}`, {
+          ...rest,
+          headers: mergedHeaders,
+        });
+        if (retryRes.ok) {
+          const ct = retryRes.headers.get("content-type") || "";
+          return (ct.includes("application/json")
+            ? await retryRes.json()
+            : await retryRes.text()) as T;
+        }
+      }
+    } catch {
+      // fall through to standard error handling
+    }
+  }
+
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
